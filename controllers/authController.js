@@ -2,7 +2,7 @@ const { body, validationResult } = require('express-validator');
 const User = require('../models/User');
 const asyncHandler = require('../middleware/asyncHandler');
 const sendResponse = require('../utils/sendResponse');
-const { generateToken, setTokenCookie } = require('../utils/generateToken');
+const { generateToken, setTokenCookie, tokenCookieOptions } = require('../utils/generateToken');
 
 const registerValidation = [
   body('name').trim().notEmpty().withMessage('Name is required'),
@@ -75,7 +75,7 @@ const login = asyncHandler(async (req, res) => {
 // @desc    Logout
 // @route   POST /api/auth/logout
 const logout = asyncHandler(async (req, res) => {
-  res.clearCookie('token');
+  res.clearCookie('token', tokenCookieOptions());
   sendResponse(res, 200, true, null, 'Logged out successfully');
 });
 

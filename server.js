@@ -7,8 +7,7 @@ const cookieParser = require('cookie-parser');
 const connectDB = require('./config/db');
 const asyncHandler = require('./middleware/asyncHandler');
 
-// Connect to MongoDB
-connectDB();
+const mongoose = require('mongoose');
 
 // Register all models so populate() can find them
 require('./models/Category');
@@ -32,6 +31,19 @@ app.use(cookieParser());
 if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }
+
+// Cross-site cookies require checking the origin of browser mutations.
+app.use('/api', (req, res, next) => {
+  const origin = req.get('Origin');
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+      origin && origin !== process.env.CLIENT_URL) {
+    return res.status(403).json({ success: false, message: 'Origin not allowed' });
+  }
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ success: false, message: 'Database temporarily unavailable' });
+  }
+  next();
+});
 
 // Routes
 app.use('/api/auth', require('./routes/authRoutes'));
@@ -107,13 +119,28 @@ app.use('/api', (req, res) => {
 // Centralized error handler (catches anything that calls next(err))
 app.use((err, req, res, next) => {
   console.error(err.stack);
-  res.status(err.statusCode || 500).json({
+  res.status(err.statusCode || (res.statusCode >= 400 ? res.statusCode : 500)).json({
     success: false,
     message: err.message || 'Server error',
   });
 });
 
 const PORT = process.env.PORT || 5001;
-app.listen(PORT, () => {
-  console.log(`Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
-});
+const start = async () => {
+  try {
+    if (process.env.NODE_ENV === 'production' && !process.env.CLIENT_URL) {
+      throw new Error('CLIENT_URL is required in production');
+    }
+    await connectDB();
+    app.listen(PORT, () => {
+      console.log(`Server running in ${process.env.NODE_ENV} mode on port ${PORT}`);
+    });
+  } catch (error) {
+    // Avoid logging credentials that could appear in connection error messages.
+    console.error('Server startup failed:', error.name,
+      'Check MONGO_URI, MongoDB credentials, cluster status and network access.');
+    process.exit(1);
+  }
+};
+
+start();
